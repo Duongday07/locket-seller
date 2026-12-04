@@ -1,0 +1,52 @@
+import React, {useEffect,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {Home,Package,Wallet,ShoppingBag,Users,Settings,Search,RefreshCw,PlusCircle,ExternalLink,ShieldCheck,Menu,X,Copy, Zap,ChevronRight} from 'lucide-react';
+import './style.css';
+
+const money = n => Number(n||0).toLocaleString('vi-VN')+'₫';
+async function api(path, opts={}) {
+  const r=await fetch('/api/proxy'+path,{headers:{'Content-Type':'application/json'},...opts});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.error || data.message || `API lỗi ${r.status}`);
+  return data;
+}
+function App(){
+ const [page,setPage]=useState('Tổng quan'),[mobile,setMobile]=useState(false),[me,setMe]=useState(null),[plans,setPlans]=useState([]),[orders,setOrders]=useState([]),[history,setHistory]=useState([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[query,setQuery]=useState(''),[lookup,setLookup]=useState(null),[username,setUsername]=useState(''),[selected,setSelected]=useState('');
+ const [topup,setTopup]=useState('50000'),[qr,setQr]=useState(null);
+ const nav=[['Tổng quan',Home],['Gói dịch vụ',Package],['Mua dịch vụ',ShoppingBag],['Nạp tiền',Wallet],['Đơn hàng',ShoppingBag],['Tài khoản',Users],['Cài đặt',Settings]];
+ const load=async()=>{setBusy(true);setNotice('');try{const [m,p,o,h]=await Promise.all([api('/me'),api('/plans'),api('/orders'),api('/wallet/history?limit=10')]);setMe(m);(p.plans||p.data||p||[]);setOrders(
+  Array.isArray(o) ? o :
+  
+  Array.isArray(o.orders) ? o.orders :
+  Array.isArray(o.data) ? o.data : []
+);setHistory(h.history||h.data||h||[]);}catch(e){setNotice(e.message)}finally{setBusy(false)}};
+ useEffect(()=>{load()},[]);
+ const doLookup=async()=>{try{setLookup(await api('/lookup?input='+encodeURIComponent(username.trim())))}catch(e){setNotice(e.message)}};
+ const buy=async()=>{if(!username.trim()||!selected)return setNotice('Nhập username và chọn gói trước.');try{setBusy(true);const r=await api('/orders',{method:'POST',body:JSON.stringify({username:username.trim().replace(/^@/,''),plan_id:selected})});setNotice('Đã gửi yêu cầu mua. Mã đơn: '+(r.code||r.order?.code||'xem trong Đơn hàng'));load()}catch(e){setNotice(e.message)}finally{setBusy(false)}};
+ const trial=async()=>{if(!username.trim())return setNotice('Nhập username Locket.');try{const r=await api('/trials',{method:'POST',body:JSON.stringify({username:username.trim().replace(/^@/,'' )})});setNotice('Đã gửi yêu cầu dùng thử 24h: '+JSON.stringify(r))}catch(e){setNotice(e.message)}};
+ const createTopup=async()=>{try{const r=await api('/wallet/topups',{method:'POST',body:JSON.stringify({amount:Number(topup)})});setQr(r);setNotice('Đã tạo yêu cầu nạp tiền. Làm theo nội dung chuyển khoản được cung cấp.')}catch(e){setNotice(e.message)}};
+ const cards=[['Số dư ví',money(me?.balance??me?.wallet?.balance??0),Wallet],['Đơn hàng',orders.length,ShoppingBag],['Gói đang mở',plans.length,Package],['Trạng thái API',me?.status||'Đã kết nối',ShieldCheck]];
+ return <div className="app">
+  <aside className={mobile?'sidebar open':'sidebar'}><div className="brand"><div className="brandicon">L</div><div><b>LOCKET SELLER</b><small>ĐẠI LÝ • CTV PORTAL</small></div><button className="close" onClick={()=>setMobile(false)}><X/></button></div>
+   <div className="navlabel">MENU CHÍNH</div>{nav.map(([n,I])=><button key={n} className={'navitem '+(page===n?'active':'')} onClick={()=>{setPage(n);setMobile(false)}}><I size={18}/>{n}<ChevronRight size={15}/></button>)}
+   <div className="sidebottom"><div className="secure"><ShieldCheck size={18}/><span><b>Kết nối bảo mật</b><small>API key lưu phía máy chủ</small></span></div><small>LOCKET SELLER v1.0</small></div>
+  </aside>
+  {mobile&&<div className="scrim" onClick={()=>setMobile(false)} />}
+  <main className="main"><header><button className="hamb" onClick={()=>setMobile(true)}><Menu/></button><div><span className="crumb">CỬA HÀNG /</span><b>{page}</b></div><div className="headright"><span className="live"><i/> API</span><button className="iconbtn" onClick={load} title="Làm mới"><RefreshCw size={18}/></button><div className="avatar">A</div></div></header>
+   <section className="content"><div className="welcome"><div><div className="eyebrow">SELLER CONTROL CENTER</div><h1>{page==='Tổng quan'?'Xin chào, Đại lý 👋':page}</h1><p>Quản lý dịch vụ Locket của bạn trên một nền tảng duy nhất.</p></div><button className="primary" onClick={()=>setPage('Mua dịch vụ')}><PlusCircle size={17}/> Tạo đơn mới</button></div>
+   {notice&&<div className="notice"><span>{notice}</span><button onClick={()=>setNotice('')}>×</button></div>}
+   {page==='Tổng quan'&&<><div className="stats">{cards.map(([t,v,I])=><div className="stat" key={t}><div className="stathead"><span>{t}</span><I size={18}/></div><strong>{v}</strong><small>{t==='Số dư ví'?'Số dư khả dụng':t==='Trạng thái API'?'Trạng thái dịch vụ':'Dữ liệu từ API đối tác'}</small></div>)}</div><div className="grid2"><div className="panel"><div className="paneltitle"><div><h3>Đơn hàng gần đây</h3><p>Theo dõi các giao dịch mới nhất</p></div><button className="textbtn" onClick={()=>setPage('Đơn hàng')}>Xem tất cả →</button></div><Orders rows={orders.slice(0,5)}/></div><div className="panel quick"><h3>Thao tác nhanh</h3><p>Các tính năng thường dùng</p><button onClick={()=>setPage('Mua dịch vụ')}><ShoppingBag/>Mua gói Locket<ChevronRight/></button><button onClick={()=>setPage('Nạp tiền')}><Wallet/>Nạp tiền VietQR<ChevronRight/></button><button onClick={()=>setPage('Gói dịch vụ')}><Package/>Xem bảng giá<ChevronRight/></button></div></div></>}
+   {page==='Gói dịch vụ'&&<div className="panel"><div className="paneltitle"><div><h3>Bảng giá dịch vụ</h3><p>Danh sách gói được API đối tác cung cấp</p></div><button className="iconbtn" onClick={load}><RefreshCw size={17}/></button></div><div className="plans">{plans.map((p,i)=><div className="plan" key={p.id||i}><div className="planicon"><Zap/></div><h3>{p.name||p.title||p.id||'Gói dịch vụ'}</h3><strong>{money(p.price||p.amount)}</strong><p>{p.description||p.note||'Dịch vụ Locket'}</p><button className="primary full" onClick={()=>{setSelected(p.id||p.plan_id);setPage('Mua dịch vụ')}}>Chọn gói</button></div>)}</div>{!plans.length&&<Empty text="Chưa đọc được danh sách gói. Kiểm tra kết nối API hoặc định dạng phản hồi."/>}</div>}
+   {page==='Mua dịch vụ'&&<div className="panel formpanel"><h3>Tạo đơn hàng mới</h3><p>Tra cứu tài khoản trước khi gửi yêu cầu mua.</p><label>Username hoặc link Locket</label><div className="inline"><input value={username} onChange={e=>setUsername(e.target.value)} placeholder="@username hoặc https://locket.cam/..."/><button className="secondary" onClick={doLookup}><Search size={16}/> Tra cứu</button></div>{lookup&&<pre className="result">{JSON.stringify(lookup,null,2)}</pre>}<label>Chọn gói dịch vụ</label><select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">-- Chọn gói --</option>{plans.map((p,i)=><option key={i} value={p.id||p.plan_id}>{p.name||p.title||p.id} — {money(p.price||p.amount)}</option>)}</select><div className="inline actions"><button className="primary" disabled={busy} onClick={buy}>Xác nhận mua gói</button><button className="secondary" onClick={trial}>Dùng thử miễn phí 24h</button></div></div>}
+   {page==='Nạp tiền'&&<div className="panel formpanel"><h3>Nạp tiền vào ví</h3><p>Tạo lệnh nạp và chuyển khoản theo đúng nội dung do API trả về.</p><label>Số tiền (VND)</label><div className="amounts">{['50000','100000','200000','500000'].map(x=><button className={topup===x?'chosen':''} onClick={()=>setTopup(x)}>{money(x)}</button>)}</div><input type="number" min="10000" value={topup} onChange={e=>setTopup(e.target.value)}/><button className="primary" onClick={createTopup}>Tạo mã QR nạp tiền</button>{qr&&<div className="qrbox"><h3>Thông tin nạp tiền</h3><pre>{JSON.stringify(qr,null,2)}</pre>{qr.qr_png_base64&&<img alt="QR chuyển khoản" src={qr.qr_png_base64.startsWith('data:')?qr.qr_png_base64:'data:image/png;base64,'+qr.qr_png_base64}/>}</div>}</div>}
+   {page==='Đơn hàng'&&<div className="panel"><div className="paneltitle"><div><h3>Lịch sử đơn hàng</h3><p>Các đơn hàng từ tài khoản đại lý</p></div><button className="iconbtn" onClick={load}><RefreshCw/></button></div><Orders rows={orders}/></div>}
+   {page==='Tài khoản'&&<div className="panel"><h3>Hồ sơ DNS & tài khoản</h3><p>Tìm tài khoản đã được cấp cho đại lý.</p><div className="inline"><input placeholder="Tìm username..." value={query} onChange={e=>setQuery(e.target.value)}/><button className="secondary" onClick={async()=>{try{const r=await api('/accounts?q='+encodeURIComponent(query)+'&active_only=1&page=1&limit=20');setLookup(r)}catch(e){setNotice(e.message)}}}><Search/>Tìm kiếm</button></div>{lookup&&<pre className="result">{JSON.stringify(lookup,null,2)}</pre>}<p className="hint">API DNS chi tiết, xoay link và tải mobileconfig cần được bổ sung sau khi xác nhận schema chính thức.</p></div>}
+   {page==='Cài đặt'&&<div className="panel"><h3>Cấu hình hệ thống</h3><p>API Base URL: <b>https://caidat.xyz/api/v1</b></p><p>API key được đọc từ biến môi trường trên server, không lưu trong trình duyệt.</p><div className="secure wide"><ShieldCheck/><span><b>Bảo mật thông tin</b><small>Không chia sẻ API key trong mã frontend hoặc kho Git công khai.</small></span></div><button className="secondary" onClick={async()=>{try{const r=await fetch('/api/health').then(x=>x.json());setNotice(JSON.stringify(r))}catch(e){setNotice(e.message)}}}>Kiểm tra máy chủ</button></div>}
+   </section>
+   <footer>© 2026 Locket Seller Portal <span>Powered by Partner API</span></footer>
+  </main>
+ </div>
+}
+function Orders({rows}){if(!Array.isArray(rows)||!rows.length)return <Empty text="Chưa có đơn hàng hoặc API chưa trả dữ liệu."/>;return <div className="tablewrap"><table><thead><tr><th>MÃ ĐƠN</th><th>USERNAME</th><th>GÓI</th><th>TRẠNG THÁI</th></tr></thead><tbody>{rows.map((r,i)=><tr key={r.code||r.id||i}><td><b>{r.code||r.id||'—'}</b></td><td>{r.username||'—'}</td><td>{r.plan_name||r.plan_id||'—'}</td><td><span className="status">{r.status||'Đang xử lý'}</span></td></tr>)}</tbody></table></div>}
+function Empty({text}){return <div className="empty"><Package size={25}/><span>{text}</span></div>}
+createRoot(document.getElementById('root')).render(<App/>);
